@@ -4,6 +4,7 @@ import { Ico } from '../lib/icon';
 import { Prov } from './primitives';
 import {
   ACTIVE_QUEUE_TERMINAL_STATUSES,
+  describeIncidentLifecycle,
   STATES,
   TOP_NAV,
   type OpsState,
@@ -328,13 +329,11 @@ export function IncidentRail({
           const sevTone = inc.severity.toLowerCase() as 'low' | 'moderate' | 'high' | 'critical';
           const severityPending = isUnconfirmedMobileSeverity(inc);
           const mobileSummary = getMobileSourceSummary(inc);
-          const workflowLabel = inc.pending_replan_plan_id
-            ? 'Replan required'
-            : inc.current_plan_id
-            ? 'Response active'
-            : mobileSummary
-            ? 'Pending operator review'
-            : humanizeStatus(inc.status);
+          // §Task2 final-cleanup: exactly ONE lifecycle label, derived from the
+          // canonical incident.status — never a heuristic (current_plan_id /
+          // mobileSummary) that could contradict the severity badge next to it.
+          const lifecycle = describeIncidentLifecycle(inc.status);
+          const workflowLabel = inc.pending_replan_plan_id ? 'Replan required' : lifecycle.label;
           const arLabel = INCIDENT_TYPE_AR[inc.incident_type.toLowerCase()] ?? '';
           return (
             <button
@@ -363,7 +362,7 @@ export function IncidentRail({
                   {humanizeType(inc.incident_type)}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-                  {severityPending ? <Badge tone="neutral">Pending review</Badge> : <Badge severity={sevTone} />}
+                  {severityPending ? <Badge tone="neutral">Unconfirmed</Badge> : <Badge severity={sevTone} />}
                   <span style={{ fontSize: 13, color: 'var(--color-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {inc.location_text ||
                       (inc.latitude != null && inc.longitude != null

@@ -10,6 +10,7 @@ import {
 import { AiBlock, ApprovalBar, Fact, Prov, SubHead } from './primitives';
 import {
   DEC_TABS,
+  describeIncidentLifecycle,
   type DecisionTab,
   type OpsState,
   type ProvKind,
@@ -229,7 +230,7 @@ function OverviewTab({
   // severity is recorded, severity_authority clears and normal display returns.
   const severityPending = isUnconfirmedMobileSeverity(inc);
   const sev = severityPending
-    ? 'Pending confirmation'
+    ? 'Not confirmed'
     : inc?.severity
     ? humanize(inc.severity)
     : '—';
@@ -243,6 +244,7 @@ function OverviewTab({
   const citizenCtx = getMobileCitizenContext(inc);
   const locSummary = getMobileLocationSummary(inc);
   const hasEmergencyGps = !!inc && inc.latitude != null && inc.longitude != null;
+  const mobileLifecycle = inc ? describeIncidentLifecycle(inc.status) : null;
 
   return (
     <Fragment>
@@ -267,6 +269,7 @@ function OverviewTab({
               This citizen request has not dispatched a response. Review the Device GPS and requested service before coordinating a plan.
             </Alert>
           )}
+          {mobileLifecycle && <Fact label="Status" value={mobileLifecycle.label} />}
           <Fact label="Request source" value="SirenGrid Citizen" />
           <Fact label="Requested service" value={mobileSummary.requestedService ? humanize(mobileSummary.requestedService) : undefined} unknown={!mobileSummary.requestedService} />
           {citizenCtx?.phone && <Fact label="Phone" value={citizenCtx.phone} />}
@@ -347,6 +350,10 @@ function OverviewTab({
               </Button>
             </div>
           )}
+          {/* §Task7/8 final-cleanup: once a plan exists the recommendation must be
+              visible here directly — the operator must never land back on Overview
+              (e.g. after reselecting the incident) with no obvious next action. */}
+          {inc?.current_plan_id && <RecommendedResponsePanel onStateChange={onAdvance} />}
           {message && (
             <Alert tone={message.kind === 'success' ? 'info' : 'attention'} title={message.kind === 'success' ? 'Updated' : 'Review needed'}>
               {message.text}
@@ -411,7 +418,7 @@ function PlanTab({
   state: OpsState;
   onStateChange: (state: OpsState) => void;
 }) {
-  const { plans, replan, resources, selectedIncident, refreshSelectedIncident, refreshGlobal } =
+  const { plans, replan, selectedIncident, refreshSelectedIncident, refreshGlobal } =
     useOperations();
   const { busyAction, message, run } = useCommandRunner();
   const planList = plans.data ?? [];
@@ -419,7 +426,6 @@ function PlanTab({
   const inc = selectedIncident.data;
 
   const [selId, setSelId] = useState<string | null>(null);
-  const [showAlternatives, setShowAlternatives] = useState(false);
 
   const rejectNote = 'Reject command unavailable in current backend contract.';
 
@@ -616,6 +622,63 @@ function PlanTab({
       </Fragment>
     );
   }
+
+  return <RecommendedResponsePanel onStateChange={onStateChange} />;
+}
+
+/**
+ * The compact "one recommendation, one approve button" view. Shared by
+ * PlanTab (for a non-replan incident) and OverviewTab (so the operator sees
+ * the recommendation immediately without needing to discover the Plan tab —
+ * §Task2/3/11/12 of the operator-flow simplification, and §7 of the final
+ * UI cleanup pass, which both require this to render without manual tab
+ * navigation and regardless of how the incident was (re)selected).
+ */
+function RecommendedResponsePanel({
+  onStateChange,
+}: {
+  onStateChange: (state: OpsState) => void;
+}) {
+  const { plans, resources, selectedIncident, refreshSelectedIncident, refreshGlobal } =
+    useOperations();
+  const { busyAction, message, run } = useCommandRunner();
+  const planList = plans.data ?? [];
+  const inc = selectedIncident.data;
+
+  const [selId, setSelId] = useState<string | null>(null);
+  const [showAlternatives, setShowAlternatives] = useState(false);
+
+  const rejectNote = 'Reject command unavailable in current backend contract.';
+
+  // §25 safety: while the canonical plan read is errored, current versions cannot
+  // be trusted — every plan mutation control is disabled until a good refresh.
+  const plansErrored = plans.error != null;
+
+  const plansNotice =
+    plans.error != null ? (
+      <RecoveryNotice
+        kind="UNAVAILABLE"
+        title="Response plans unavailable"
+        detail={
+          planList.length > 0
+            ? 'Showing last-known plans. Authority actions are paused until refresh succeeds.'
+            : undefined
+        }
+        compact
+        onRetry={inc ? () => void refreshSelectedIncident(inc.id) : undefined}
+        retryLabel="Retry"
+      />
+    ) : plans.loading && plans.data == null ? (
+      <RecoveryNotice kind="LOADING" title="Loading response plans" compact />
+    ) : null;
+
+  // §13 hardening: committed global resource truth must not depend on the
+  // best-effort WebSocket. Each plan authority action explicitly reconciles
+  // global reads then the selected incident, once each.
+  const reconcileAfterPlanCommand = (incidentId: string) => async () => {
+    await refreshGlobal({ includeSelected: false });
+    await refreshSelectedIncident(incidentId);
+  };
 
   let normalCandidates: ResponsePlanRead[] = [];
   if (inc?.current_plan_id) {
@@ -1302,6 +1365,10 @@ export function DecisionWorkspace({
     : '—';
   const headerSevTone = inc ? (inc.severity.toLowerCase() as 'low' | 'moderate' | 'high' | 'critical') : 'low';
   const headerSeverityPending = isUnconfirmedMobileSeverity(inc);
+  // §Task1 final-cleanup: severity-authority (was severity ever confirmed?) must
+  // never stand in for operational lifecycle — a dispatched/active incident must
+  // never show "Pending confirmation" just because its severity is unconfirmed.
+  const headerLifecycle = inc ? describeIncidentLifecycle(inc.status) : null;
 
   if (showEmptyState) {
     return (
@@ -1370,7 +1437,7 @@ export function DecisionWorkspace({
           </div>
           {inc &&
             (headerSeverityPending ? (
-              <Badge tone="neutral">Pending confirmation</Badge>
+              <Badge tone={headerLifecycle!.tone}>{headerLifecycle!.label}</Badge>
             ) : (
               <Badge severity={headerSevTone} />
             ))}

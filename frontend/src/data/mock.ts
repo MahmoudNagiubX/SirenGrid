@@ -72,6 +72,41 @@ export const ACTIVE_QUEUE_TERMINAL_STATUSES = new Set([
   'DUPLICATE_MERGED',
 ]);
 
+/**
+ * Single source of truth for "what is this incident's canonical lifecycle
+ * called on screen". Mobile-severity-authority (was the reported severity
+ * ever confirmed?) is a DIFFERENT concept and must never drive this — that
+ * caused a real bug where an already-dispatched incident's header still read
+ * "Pending confirmation" because severity happened to still be unconfirmed.
+ */
+const INCIDENT_LIFECYCLE_LABELS: Record<string, { label: string; tone: Tone }> = {
+  RECEIVED: { label: 'Pending review', tone: 'neutral' },
+  INTERPRETING: { label: 'Pending review', tone: 'neutral' },
+  ACTIVE_UNCONFIRMED: { label: 'Pending review', tone: 'neutral' },
+  RESPONSE_PROPOSED: { label: 'Awaiting approval', tone: 'neutral' },
+  AWAITING_APPROVAL: { label: 'Awaiting approval', tone: 'neutral' },
+  RESPONSE_ACTIVE: { label: 'Response active', tone: 'info' },
+  EN_ROUTE: { label: 'Responder en route', tone: 'info' },
+  ON_SCENE: { label: 'On scene', tone: 'info' },
+  TRANSPORT_ACTIVE: { label: 'Transport active', tone: 'info' },
+  HANDOVER: { label: 'Handover', tone: 'info' },
+  CLOSED: { label: 'Completed', tone: 'confirmed' },
+  CANCELLED_FALSE_REPORT: { label: 'Cancelled', tone: 'neutral' },
+  REQUIRES_REVIEW: { label: 'Requires review', tone: 'neutral' },
+  DUPLICATE_MERGED: { label: 'Duplicate', tone: 'neutral' },
+};
+
+function fallbackLifecycleLabel(status: string): string {
+  return status
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function describeIncidentLifecycle(status: string): { label: string; tone: Tone } {
+  return INCIDENT_LIFECYCLE_LABELS[status] ?? { label: fallbackLifecycleLabel(status), tone: 'neutral' };
+}
+
 /* ---- Status strip KPIs ------------------------------------------------------------------- */
 
 export const STATUS_KPIS: [string, string][] = [
