@@ -145,11 +145,8 @@ function OverviewTab({
       <Fragment>
         <SubHead>Zone coverage · before → after</SubHead>
         <div style={{ padding: '12px 0', fontSize: 13.5, color: 'var(--color-text-muted)', lineHeight: 1.6 }}>
-          Coverage detail available in Phase 04 map integration.
+          Coverage detail is not yet available in this view.
         </div>
-        <AiBlock title="Balance recommendation" footer={<Button variant="primary" size="sm" disabled>Send for approval</Button>}>
-          Balancing and reposition recommendations are calculated by backend planning models when coverage drops. Command wiring arrives in Phase 06.
-        </AiBlock>
       </Fragment>
     );
   }
@@ -427,8 +424,6 @@ function PlanTab({
 
   const [selId, setSelId] = useState<string | null>(null);
 
-  const rejectNote = 'Reject command unavailable in current backend contract.';
-
   // §25 safety: while the canonical plan read is errored, current versions cannot
   // be trusted — every plan mutation control is disabled until a good refresh.
   const plansErrored = plans.error != null;
@@ -615,7 +610,6 @@ function PlanTab({
           onApprove={canApproveReplacement ? doApproveReplacement : undefined}
           disabled={!canApproveReplacement}
           busy={busyAction === 'approve-replacement'}
-          rejectNote={rejectNote}
           statusText={message?.text ?? null}
           statusTone={message?.kind ?? 'neutral'}
         />
@@ -647,8 +641,6 @@ function RecommendedResponsePanel({
 
   const [selId, setSelId] = useState<string | null>(null);
   const [showAlternatives, setShowAlternatives] = useState(false);
-
-  const rejectNote = 'Reject command unavailable in current backend contract.';
 
   // §25 safety: while the canonical plan read is errored, current versions cannot
   // be trusted — every plan mutation control is disabled until a good refresh.
@@ -793,7 +785,6 @@ function RecommendedResponsePanel({
           onApprove={doSelectAlternative}
           disabled={busyAction !== null}
           busy={busyAction === 'select'}
-          rejectNote={rejectNote}
           onRevise={canRevise ? doRevise : undefined}
           reviseDisabled={!canRevise}
           statusText={message?.text ?? null}
@@ -813,7 +804,6 @@ function RecommendedResponsePanel({
         onApprove={canApprove ? doApprove : undefined}
         disabled={!canApprove}
         busy={busyAction === 'approve'}
-        rejectNote={rejectNote}
         onRevise={canRevise ? doRevise : undefined}
         reviseDisabled={!canRevise}
         statusText={message?.text ?? null}
@@ -1479,10 +1469,7 @@ export function DecisionWorkspace({
             <OverviewTab
               state={state}
               onSelectTab={setTab}
-              onAdvance={(nextState) => {
-                setState(nextState);
-                setTab('plan');
-              }}
+              onAdvance={setState}
             />
           )}
           {tab === 'plan' && <PlanTab state={state} onStateChange={setState} />}

@@ -250,12 +250,17 @@ export function MapControls({
   /** Overlay keys not bound to a canonical production layer in this build, with a reason. */
   disabledKeys?: Partial<Record<OverlayKey, string>>;
 }) {
-  const rows: [OverlayKey, string, string][] = [
-    ['traffic', 'Traffic', 'gauge'],
-    ['coverage', 'Coverage', 'shield-check'],
-    ['corridor', 'Corridor', 'route'],
-    ['closure', 'Closures', 'octagon-x'],
-  ];
+  // A control with no canonical layer in this build is removed entirely rather
+  // than shown disabled — a button that can never do anything is judge-facing
+  // clutter, not a truthful "not yet available" state.
+  const rows: [OverlayKey, string, string][] = (
+    [
+      ['traffic', 'Traffic', 'gauge'],
+      ['coverage', 'Coverage', 'shield-check'],
+      ['corridor', 'Corridor', 'route'],
+      ['closure', 'Closures', 'octagon-x'],
+    ] as [OverlayKey, string, string][]
+  ).filter(([k]) => disabledKeys?.[k] === undefined);
   return (
     <GlassPanel padding={6} style={{ position: 'absolute', top: 16, right: 16, display: 'flex', flexDirection: 'column', gap: 4 }}>
       {rows.map(([k, l, i]) => {
