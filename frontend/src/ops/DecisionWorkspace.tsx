@@ -378,9 +378,6 @@ function OverviewTab({
         b={inc?.casualty_count !== null && inc?.casualty_count !== undefined ? `${inc.casualty_count}` : inc?.casualty_range || 'Not reported'}
         tone={inc?.casualty_count === null && !inc?.casualty_range ? 'var(--color-text-muted)' : undefined}
       />
-      <AiBlock title="Incident interpretation">
-        Structured incident facts are available from the backend. No narrative AI explanation is provided by this read contract.
-      </AiBlock>
       <Button variant="ghost" size="sm" full onClick={() => onSelectTab('evidence')}>View full evidence</Button>
     </Fragment>
   );
