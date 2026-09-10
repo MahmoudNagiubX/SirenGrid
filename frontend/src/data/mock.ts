@@ -53,12 +53,11 @@ export const STATES: [OpsState, string, string][] = [
   ['coverage', 'Coverage', 'shield-check'],
 ];
 
-export type TopNav = 'landing' | 'operations' | 'resources' | 'benchmark' | 'demo';
+export type TopNav = 'landing' | 'operations' | 'resources' | 'demo';
 export const TOP_NAV: [Exclude<TopNav, 'demo'>, string, string][] = [
   ['landing', 'Landing', 'sparkles'],
   ['operations', 'Operations', 'map'],
   ['resources', 'Resources', 'truck'],
-  ['benchmark', 'Benchmark', 'gauge'],
 ];
 
 /**
