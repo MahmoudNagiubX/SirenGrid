@@ -22,6 +22,7 @@ import {
   evaluateReplan,
   generateCandidates,
   generateHospitalOptions,
+  patchIncidentFacts,
   selectAlternativePlan,
   selectHospitalDestination,
   sendHospitalPreAlert,
@@ -987,6 +988,10 @@ function HospitalTab() {
   const destination = opState?.selected_destination ?? null;
   const preAlert = opState?.hospital_pre_alert ?? null;
   const transportRequired = inc?.transport_required === true;
+  // Transport is a human-confirmed incident fact — never inferred from
+  // dispatch/severity/responder state. `null` means genuinely unasked yet.
+  const transportDeclined = inc?.transport_required === false;
+  const transportUnknown = !inc || inc.transport_required == null;
 
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
 
@@ -1026,6 +1031,22 @@ function HospitalTab() {
     : null;
   const effectiveOptionId = committedOptionId ?? selectedOptionId;
   const selectedOption = options.find((o) => o.option_id === effectiveOptionId) ?? null;
+
+  const doSetTransportRequired = (value: boolean) => {
+    if (!inc) return;
+    void run('patch-transport', {
+      command: () =>
+        patchIncidentFacts(inc.id, {
+          expected_incident_version: inc.version,
+          operator_reference: OPERATOR_REF,
+          transport_required: value,
+        }),
+      refetch: () => refreshSelectedIncident(inc.id),
+      successText: value
+        ? 'Transport confirmed. Canonical incident state reloaded.'
+        : 'Recorded: no hospital transport required. Canonical incident state reloaded.',
+    });
+  };
 
   const doGenerateOptions = () => {
     if (!inc) return;
@@ -1073,14 +1094,54 @@ function HospitalTab() {
     </Alert>
   ) : null;
 
-  if (!transportRequired && !destination) {
+  if (transportUnknown && !destination) {
     return (
       <Fragment>
         {opStateNotice}
-        <SubHead>Hospital workflow</SubHead>
-        <div style={{ padding: 16, color: 'var(--color-text-muted)', fontSize: 13.5, lineHeight: 1.55 }}>
-          Hospital selection is available only after transport is confirmed in the incident facts.
+        <SubHead>Patient transport</SubHead>
+        <div style={{ padding: '4px 0 10px', fontSize: 13.5, color: 'var(--color-text-muted)', lineHeight: 1.55 }}>
+          Does this patient require transport to a hospital?
         </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={busyAction !== null || opStateBlocksCommands}
+            onClick={() => doSetTransportRequired(true)}
+          >
+            {busyAction === 'patch-transport' ? 'Working…' : 'Yes — Find Hospital'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busyAction !== null || opStateBlocksCommands}
+            onClick={() => doSetTransportRequired(false)}
+          >
+            No Transport Required
+          </Button>
+        </div>
+        {commandNotice}
+      </Fragment>
+    );
+  }
+
+  if (transportDeclined && !destination) {
+    return (
+      <Fragment>
+        {opStateNotice}
+        <SubHead>Patient transport</SubHead>
+        <div style={{ padding: '4px 0 10px', fontSize: 13.5, color: 'var(--color-text-muted)', lineHeight: 1.55 }}>
+          No hospital transport required.
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={busyAction !== null || opStateBlocksCommands}
+          onClick={() => doSetTransportRequired(true)}
+        >
+          {busyAction === 'patch-transport' ? 'Working…' : 'Change decision'}
+        </Button>
+        {commandNotice}
       </Fragment>
     );
   }
@@ -1088,6 +1149,9 @@ function HospitalTab() {
   if (options.length === 0) {
     return (
       <Fragment>
+        {transportRequired && (
+          <Badge tone="confirmed">✓ Transport required</Badge>
+        )}
         <AiBlock title="Destination rationale">
           Hospital options are ranked by the backend operational model.
         </AiBlock>
@@ -1105,7 +1169,7 @@ function HospitalTab() {
             disabled={busyAction !== null}
             onClick={doGenerateOptions}
           >
-            {busyAction === 'gen-options' ? 'Working…' : 'Generate Hospital Options'}
+            {busyAction === 'gen-options' ? 'Working…' : 'Find Recommended Hospital'}
           </Button>
         )}
         {commandNotice}
