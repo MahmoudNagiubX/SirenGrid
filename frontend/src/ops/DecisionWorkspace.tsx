@@ -269,12 +269,6 @@ function OverviewTab({
           )}
           <Fact label="Request source" value="SirenGrid Citizen" />
           <Fact label="Requested service" value={mobileSummary.requestedService ? humanize(mobileSummary.requestedService) : undefined} unknown={!mobileSummary.requestedService} />
-          {citizenCtx?.citizenReference && (
-            <Fact label="Citizen reference" value={citizenCtx.citizenReference} />
-          )}
-          {citizenCtx?.identityStatus && (
-            <Fact label="Identity" value={humanize(citizenCtx.identityStatus)} />
-          )}
           {citizenCtx?.phone && <Fact label="Phone" value={citizenCtx.phone} />}
           {citizenCtx?.registeredAddress && (
             <Fact label="Registered address (context only)" value={citizenCtx.registeredAddress} />
