@@ -61,6 +61,18 @@ export const TOP_NAV: [Exclude<TopNav, 'demo'>, string, string][] = [
   ['benchmark', 'Benchmark', 'gauge'],
 ];
 
+/**
+ * Incident statuses that are terminal for the ACTIVE OPERATIONS QUEUE (incident
+ * rail, the "active incidents" KPI, and default incident re-selection). These
+ * incidents remain fully readable in canonical backend history/audit — this set
+ * only controls what counts as "active" in the operator-facing queue.
+ */
+export const ACTIVE_QUEUE_TERMINAL_STATUSES = new Set([
+  'CLOSED',
+  'CANCELLED_FALSE_REPORT',
+  'DUPLICATE_MERGED',
+]);
+
 /* ---- Status strip KPIs ------------------------------------------------------------------- */
 
 export const STATUS_KPIS: [string, string][] = [

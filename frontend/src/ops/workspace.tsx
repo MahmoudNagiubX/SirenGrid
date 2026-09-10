@@ -3,6 +3,7 @@ import { Badge, GlassPanel, IconTile, Input } from '../components';
 import { Ico } from '../lib/icon';
 import { Prov } from './primitives';
 import {
+  ACTIVE_QUEUE_TERMINAL_STATUSES,
   STATES,
   TOP_NAV,
   type OpsState,
@@ -21,9 +22,8 @@ import type { TimelineEventRead } from '../api/types';
 
 export function StatusStrip({ nav, setNav }: { nav: TopNav; setNav: (n: TopNav) => void }) {
   const { incidents, resources } = useOperations();
-  const terminalStatuses = new Set(['CLOSED', 'CANCELLED_FALSE_REPORT', 'DUPLICATE_MERGED']);
   const openCount = incidents.data
-    ? incidents.data.filter((i) => !terminalStatuses.has(i.status)).length
+    ? incidents.data.filter((i) => !ACTIVE_QUEUE_TERMINAL_STATUSES.has(i.status)).length
     : null;
   const resList = resources.data ?? [];
   const availUnits = resList.filter((r) => r.status === 'AVAILABLE').length;
@@ -228,7 +228,12 @@ export function IncidentRail({
   const [search, setSearch] = useState('');
   const { incidents, resources, refreshGlobal } = useOperations();
 
-  const incidentList = incidents.data ?? [];
+  // §Task9: the rail is an ACTIVE OPERATIONS QUEUE, not a full incident log —
+  // terminal incidents (dismissed / closed / merged) stay in canonical backend
+  // history but are hidden here so a dismissed request does not clutter the queue.
+  const incidentList = (incidents.data ?? []).filter(
+    (inc) => !ACTIVE_QUEUE_TERMINAL_STATUSES.has(inc.status),
+  );
   const filtered = incidentList.filter((inc) => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
