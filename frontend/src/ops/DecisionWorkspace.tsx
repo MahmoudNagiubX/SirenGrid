@@ -306,8 +306,27 @@ function OverviewTab({
           />
           {!inc?.current_plan_id && inc && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-              <Button variant="primary" size="sm" onClick={() => onAdvance('plan')}>
-                Accept & Coordinate
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busyAction !== null}
+                onClick={() =>
+                  void run('accept-request', {
+                    // Accept must do real backend work, not just switch tabs: it
+                    // asks the existing canonical planner for candidate response
+                    // plans, then reconciles canonical state before advancing the
+                    // operator into the (now-simplified) recommendation view.
+                    command: () => generateCandidates(inc.id),
+                    refetch: async () => {
+                      await refreshGlobal({ includeSelected: false });
+                      await refreshSelectedIncident(inc.id);
+                    },
+                    onSuccess: () => onAdvance('plan'),
+                    successText: 'Response plans generated. Review the recommended response and approve to dispatch.',
+                  })
+                }
+              >
+                {busyAction === 'accept-request' ? 'Working…' : 'Accept Request'}
               </Button>
               <Button
                 variant="critical"
@@ -326,11 +345,11 @@ function OverviewTab({
                       await refreshGlobal({ includeSelected: false });
                       await refreshSelectedIncident(inc.id);
                     },
-                    successText: 'Mobile request marked as a false report. No response was dispatched.',
+                    successText: 'Request dismissed. No response was dispatched.',
                   })
                 }
               >
-                {busyAction === 'cancel-mobile-request' ? 'Working…' : 'Dismiss / Mark False Report'}
+                {busyAction === 'cancel-mobile-request' ? 'Working…' : 'Dismiss Request'}
               </Button>
             </div>
           )}
@@ -406,6 +425,7 @@ function PlanTab({
   const inc = selectedIncident.data;
 
   const [selId, setSelId] = useState<string | null>(null);
+  const [showAlternatives, setShowAlternatives] = useState(false);
 
   const rejectNote = 'Reject command unavailable in current backend contract.';
 
@@ -729,9 +749,10 @@ function PlanTab({
         approved={false}
         note={
           canApprove
-            ? 'Approve the current recommended plan with its exact canonical versions.'
+            ? 'Approve to dispatch this response with its exact canonical versions.'
             : 'Approve is available only for the incident’s current recommended plan.'
         }
+        approveLabel="Approve & Dispatch"
         onApprove={canApprove ? doApprove : undefined}
         disabled={!canApprove}
         busy={busyAction === 'approve'}
@@ -797,85 +818,115 @@ function PlanTab({
 
   const candidateLabels = ['A', 'B', 'C'];
 
+  // §Task11/12: a new mobile request should land on ONE compact recommendation,
+  // not a five-card comparison. `activePlan` is already the top-ranked candidate
+  // (or the operator's explicit selection); alternatives are still fully backed
+  // by the existing selectAlternativePlan flow, just tucked behind a toggle.
+  const recommended = activePlan;
+  const recommendedUnitsLabel = recommended
+    ? recommended.resource_ids.map((id) => resourceMap.get(id) || 'Assigned unit').join(', ') || 'No units specified'
+    : 'No units specified';
+  const alternativeCount = Math.max(displayCandidates.length - 1, 0);
+
   return (
     <Fragment>
       {plansNotice}
-      <div style={{ borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border-hairline)', overflow: 'hidden' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: `78px repeat(${displayCandidates.length}, 1fr)`, background: 'var(--gray-100)', fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>
-          <div style={{ padding: '9px 10px', textAlign: 'left' }}></div>
-          {displayCandidates.map((_, i) => (
-            <div key={i} style={{ padding: '9px 10px', textAlign: 'center' }}>{candidateLabels[i]}</div>
-          ))}
-        </div>
-        {compareRows.map(([label, getValue]) => (
-          <div key={label} style={{ display: 'grid', gridTemplateColumns: `78px repeat(${displayCandidates.length}, 1fr)`, borderTop: '1px solid var(--color-border-hairline)', alignItems: 'center' }}>
-            <div style={{ padding: '10px', fontSize: 13, color: 'var(--color-text-muted)' }}>{label}</div>
-            {displayCandidates.map((p, i) => {
-              const val = getValue(p);
+      {recommended && (
+        <Card padding={14} style={{ border: '1.5px solid var(--color-accent)', background: 'var(--color-accent-soft)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <SubHead>Recommended response</SubHead>
+            {recommended.status === 'RECOMMENDED' && <Badge tone="info">Recommended</Badge>}
+          </div>
+          <div style={{ fontSize: 16, fontWeight: 600, marginTop: 6 }}>{recommendedUnitsLabel}</div>
+          <div style={{ display: 'flex', gap: 22, marginTop: 10 }}>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>ETA</div>
+              <div style={{ fontSize: 21, fontWeight: 600 }}>{getEtaStr(recommended)}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Coverage after dispatch</div>
+              <div style={{ fontSize: 21, fontWeight: 600 }}>{getCoverageStr(recommended)}</div>
+            </div>
+          </div>
+          <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)', marginTop: 10 }}>
+            {recommended.status === 'RECOMMENDED'
+              ? 'Best balance of response time and area coverage, recommended by the backend planner. It is not dispatched until you approve it.'
+              : 'Selected alternative response for operator comparison; it is not dispatched until approved.'}
+          </div>
+        </Card>
+      )}
+      {alternativeCount > 0 && (
+        <Button variant="ghost" size="sm" onClick={() => setShowAlternatives((v) => !v)}>
+          {showAlternatives ? 'Hide alternatives' : `View alternatives (${alternativeCount})`}
+        </Button>
+      )}
+      {showAlternatives && (
+        <Fragment>
+          <div style={{ borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border-hairline)', overflow: 'hidden' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: `78px repeat(${displayCandidates.length}, 1fr)`, background: 'var(--gray-100)', fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>
+              <div style={{ padding: '9px 10px', textAlign: 'left' }}></div>
+              {displayCandidates.map((_, i) => (
+                <div key={i} style={{ padding: '9px 10px', textAlign: 'center' }}>{candidateLabels[i]}</div>
+              ))}
+            </div>
+            {compareRows.map(([label, getValue]) => (
+              <div key={label} style={{ display: 'grid', gridTemplateColumns: `78px repeat(${displayCandidates.length}, 1fr)`, borderTop: '1px solid var(--color-border-hairline)', alignItems: 'center' }}>
+                <div style={{ padding: '10px', fontSize: 13, color: 'var(--color-text-muted)' }}>{label}</div>
+                {displayCandidates.map((p, i) => {
+                  const val = getValue(p);
+                  const isSelected = p.id === selectedPlanId;
+                  return (
+                    <div
+                      key={i}
+                      style={{
+                        padding: '10px',
+                        textAlign: 'center',
+                        fontSize: 16,
+                        fontWeight: 600,
+                        color: isSelected ? 'var(--color-accent)' : 'var(--color-text-primary)',
+                        background: isSelected ? 'var(--color-accent-soft)' : 'transparent',
+                      }}
+                    >
+                      {val}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {displayCandidates.map((p, idx) => {
               const isSelected = p.id === selectedPlanId;
+              const isRecommended = p.status === 'RECOMMENDED';
+              const unitsLabel = p.resource_ids.map((id) => resourceMap.get(id) || 'Assigned unit').join(', ') || 'No units specified';
               return (
-                <div
-                  key={i}
+                <button
+                  key={p.id}
+                  onClick={() => setSelId(p.id)}
                   style={{
-                    padding: '10px',
-                    textAlign: 'center',
-                    fontSize: 16,
-                    fontWeight: 600,
-                    color: isSelected ? 'var(--color-accent)' : 'var(--color-text-primary)',
-                    background: isSelected ? 'var(--color-accent-soft)' : 'transparent',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    fontFamily: 'var(--font-en)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: 12,
+                    border: isSelected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-border-hairline)',
+                    background: isSelected ? 'var(--color-accent-soft)' : 'var(--color-bg-surface)',
                   }}
                 >
-                  {val}
-                </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 14, fontWeight: 600 }}>
+                      {`Plan ${candidateLabels[idx] ?? idx + 1}`}
+                    </span>
+                    {isRecommended && <Badge tone="info">Recommended</Badge>}
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginTop: 3 }}>
+                    {unitsLabel}
+                  </div>
+                </button>
               );
             })}
           </div>
-        ))}
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {displayCandidates.map((p, idx) => {
-          const isSelected = p.id === selectedPlanId;
-          const isRecommended = p.status === 'RECOMMENDED';
-          const unitsLabel = p.resource_ids.map((id) => resourceMap.get(id) || 'Assigned unit').join(', ') || 'No units specified';
-          return (
-            <button
-              key={p.id}
-              onClick={() => setSelId(p.id)}
-              style={{
-                textAlign: 'left',
-                cursor: 'pointer',
-                fontFamily: 'var(--font-en)',
-                borderRadius: 'var(--radius-md)',
-                padding: 12,
-                border: isSelected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-border-hairline)',
-                background: isSelected ? 'var(--color-accent-soft)' : 'var(--color-bg-surface)',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 14, fontWeight: 600 }}>
-                  {`Plan ${candidateLabels[idx] ?? idx + 1}`}
-                </span>
-                {isRecommended && <Badge tone="info">Recommended</Badge>}
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginTop: 3 }}>
-                {unitsLabel}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-      {activePlan && (
-        <AiBlock title="Why this plan?">
-          {activePlan.status === 'RECOMMENDED'
-            ? 'Recommended by the backend for operator review; it is not dispatched until you approve it.'
-            : 'An alternative response plan for operator comparison; it is not dispatched until selected and approved.'}
-          <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
-            <span>Arrival: {getEtaStr(activePlan)}</span>
-            <span>Coverage after dispatch: {getCoverageStr(activePlan)}</span>
-            <span>Required resource cohorts selected: {activePlan.resource_ids.length > 0 ? 'Yes' : 'Unavailable'}</span>
-            {activePlan.score_breakdown?.remaining_reserve_exhausted === false && <span>Reserve remains available</span>}
-          </div>
-        </AiBlock>
+        </Fragment>
       )}
       {renderApprovalBar()}
     </Fragment>
