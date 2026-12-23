@@ -177,6 +177,45 @@ def test_real_hospital_options_path_ranks_and_persists_static_options(
     assert persisted.resource_ids_json == [resource.id]
 
 
+def test_hospital_routes_start_at_the_patient_not_the_ambulance(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    incident, resource, _ = _create_approved_transport_plan(db_session)
+    origins = []
+
+    def fake_route(*args: Any, **kwargs: Any) -> _FakeRoute:
+        origins.append((kwargs["origin"].lat, kwargs["origin"].lon))
+        return _FakeRoute()
+
+    monkeypatch.setattr("app.hospital_api.load_routing_graph", lambda: object())
+    monkeypatch.setattr("app.hospital_api._traffic_snapshot", lambda graph: None)
+    monkeypatch.setattr("app.hospital_api.compute_traffic_aware_route", fake_route)
+
+    response = client.post(f"/api/v1/incidents/{incident.id}/hospital-options")
+
+    assert response.status_code == 200, response.text
+    assert set(origins) == {(incident.latitude, incident.longitude)}
+    provenance = response.json()["options"][0]["provenance"]
+    assert provenance["transport_origin_resource_id"] == resource.id
+
+
+def test_hospital_options_need_an_incident_location(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    incident, _, _ = _create_approved_transport_plan(db_session)
+    incident.latitude = None
+    incident.longitude = None
+    db_session.commit()
+
+    response = client.post(f"/api/v1/incidents/{incident.id}/hospital-options")
+
+    assert response.status_code == 409
+    assert "location" in response.json()["detail"]
+
+
 def _generate_options(
     client: TestClient,
     incident: Incident,

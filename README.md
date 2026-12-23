@@ -259,8 +259,6 @@ The ID card reader uses models from [IFIND](https://github.com/aliyasser789/IFIN
 ## Limitations
 
 - It is ready for a demo on your own computer, not for public or real use.
-- Hospital travel time is measured from where the ambulance starts, not from the patient, so it can be too low.
-- The Traffic, Corridor and Closures buttons on the map are not connected yet.
 - It covers Nasr City only.
 
 ---
