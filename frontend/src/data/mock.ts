@@ -53,13 +53,59 @@ export const STATES: [OpsState, string, string][] = [
   ['coverage', 'Coverage', 'shield-check'],
 ];
 
-export type TopNav = 'landing' | 'operations' | 'resources' | 'benchmark' | 'demo';
+export type TopNav = 'landing' | 'operations' | 'resources' | 'demo';
 export const TOP_NAV: [Exclude<TopNav, 'demo'>, string, string][] = [
   ['landing', 'Landing', 'sparkles'],
   ['operations', 'Operations', 'map'],
   ['resources', 'Resources', 'truck'],
-  ['benchmark', 'Benchmark', 'gauge'],
 ];
+
+/**
+ * Incident statuses that are terminal for the ACTIVE OPERATIONS QUEUE (incident
+ * rail, the "active incidents" KPI, and default incident re-selection). These
+ * incidents remain fully readable in canonical backend history/audit — this set
+ * only controls what counts as "active" in the operator-facing queue.
+ */
+export const ACTIVE_QUEUE_TERMINAL_STATUSES = new Set([
+  'CLOSED',
+  'CANCELLED_FALSE_REPORT',
+  'DUPLICATE_MERGED',
+]);
+
+/**
+ * Single source of truth for "what is this incident's canonical lifecycle
+ * called on screen". Mobile-severity-authority (was the reported severity
+ * ever confirmed?) is a DIFFERENT concept and must never drive this — that
+ * caused a real bug where an already-dispatched incident's header still read
+ * "Pending confirmation" because severity happened to still be unconfirmed.
+ */
+const INCIDENT_LIFECYCLE_LABELS: Record<string, { label: string; tone: Tone }> = {
+  RECEIVED: { label: 'Pending review', tone: 'neutral' },
+  INTERPRETING: { label: 'Pending review', tone: 'neutral' },
+  ACTIVE_UNCONFIRMED: { label: 'Pending review', tone: 'neutral' },
+  RESPONSE_PROPOSED: { label: 'Awaiting approval', tone: 'neutral' },
+  AWAITING_APPROVAL: { label: 'Awaiting approval', tone: 'neutral' },
+  RESPONSE_ACTIVE: { label: 'Response active', tone: 'info' },
+  EN_ROUTE: { label: 'Responder en route', tone: 'info' },
+  ON_SCENE: { label: 'On scene', tone: 'info' },
+  TRANSPORT_ACTIVE: { label: 'Transport active', tone: 'info' },
+  HANDOVER: { label: 'Handover', tone: 'info' },
+  CLOSED: { label: 'Completed', tone: 'confirmed' },
+  CANCELLED_FALSE_REPORT: { label: 'Cancelled', tone: 'neutral' },
+  REQUIRES_REVIEW: { label: 'Requires review', tone: 'neutral' },
+  DUPLICATE_MERGED: { label: 'Duplicate', tone: 'neutral' },
+};
+
+function fallbackLifecycleLabel(status: string): string {
+  return status
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function describeIncidentLifecycle(status: string): { label: string; tone: Tone } {
+  return INCIDENT_LIFECYCLE_LABELS[status] ?? { label: fallbackLifecycleLabel(status), tone: 'neutral' };
+}
 
 /* ---- Status strip KPIs ------------------------------------------------------------------- */
 

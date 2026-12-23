@@ -113,6 +113,18 @@ export function Operations({ initialState = 'idle' }: { initialState?: OpsState 
     return list;
   }, [incident, resources.data, hospitals.data, selectedIncidentId, operationalState.data]);
 
+  // Once an operator commits a hospital destination, the hospital-view route
+  // switches from the dispatch-to-scene route to the backend-computed
+  // scene-to-hospital route for that exact committed option (§ambulance-to-
+  // hospital routing). Matched by hospital id against the same option set the
+  // destination was selected from — never recomputed here.
+  const selectedHospitalOption = useMemo(() => {
+    const destination = operationalState.data?.selected_destination;
+    if (!destination) return null;
+    const options = operationalState.data?.hospital_options?.options ?? [];
+    return options.find((o) => o.hospital.id === destination.hospital_id) ?? null;
+  }, [operationalState.data]);
+
   const routes = useMemo(
     () =>
       buildRouteSet({
@@ -121,8 +133,9 @@ export function Operations({ initialState = 'idle' }: { initialState?: OpsState 
         plans: plans.data ?? [],
         replan: replan.data ?? null,
         responderTracking: operationalState.data?.responder_tracking ?? [],
+        selectedHospitalOption,
       }),
-    [state, incident, plans.data, replan.data, operationalState.data],
+    [state, incident, plans.data, replan.data, operationalState.data, selectedHospitalOption],
   );
 
   const center = useMemo(() => resolveMapCenter(incident), [incident]);

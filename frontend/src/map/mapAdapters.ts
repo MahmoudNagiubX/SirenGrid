@@ -15,6 +15,7 @@
  */
 
 import type {
+  HospitalOptionRead,
   HospitalRead,
   IncidentRead,
   OperationalResponderTrackingRead,
@@ -309,6 +310,36 @@ export function planToRealMapRoutes(
 }
 
 /**
+ * Translate a committed hospital destination's backend-computed route (scene
+ * → hospital) into a renderer route. Mirrors `planToRealMapRoutes` exactly:
+ * one route for a valid `LineString`, nothing when geometry is missing.
+ */
+export function hospitalOptionToRealMapRoutes(
+  option: HospitalOptionRead,
+  role: RealMapRouteRole,
+): RealMapRoute[] {
+  const coordinates = lineStringCoordinates(option.route?.geometry);
+  if (!coordinates) return [];
+  return [
+    {
+      id: `${option.option_set_id}:${option.hospital.id}`,
+      role,
+      label: role,
+      geometry: {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            geometry: { type: 'LineString', coordinates },
+            properties: { option_id: option.option_id, hospital_id: option.hospital.id },
+          },
+        ],
+      },
+    },
+  ];
+}
+
+/**
  * Translate live responder-tracking entries (the same canonical projection
  * Flutter's tracking screen consumes) into renderer routes. Unlike the
  * plan's persisted route, this geometry is the *remaining* path from the
@@ -351,6 +382,13 @@ export interface RouteResolutionInput {
   replan: ReplanEvaluationRead | null;
   /** Live canonical projection for the incident's assigned responder(s), when available. */
   responderTracking?: readonly OperationalResponderTrackingRead[];
+  /**
+   * The evaluated hospital option matching the incident's canonical
+   * `selected_destination.hospital_id`, when an operator has committed a
+   * transport destination. Its `route` (scene → hospital) is backend-computed
+   * exactly like every other route this module draws — never recomputed here.
+   */
+  selectedHospitalOption?: HospitalOptionRead | null;
 }
 
 function sameCandidateSetAlternatives(
@@ -373,7 +411,7 @@ function sameCandidateSetAlternatives(
  * never fabricates a route.
  */
 export function buildRouteSet(input: RouteResolutionInput): RealMapRoute[] {
-  const { opsState, incident, plans, replan, responderTracking } = input;
+  const { opsState, incident, plans, replan, responderTracking, selectedHospitalOption } = input;
   if (!incident) return [];
 
   const currentPlan = resolveCurrentPlan(incident, plans);
@@ -389,6 +427,15 @@ export function buildRouteSet(input: RouteResolutionInput): RealMapRoute[] {
     case 'incident':
     case 'active':
     case 'hospital':
+      // Once an operator commits a transport destination, that is the current
+      // truthful "where is this response going" route — it takes priority over
+      // the (now-completed) dispatch-to-scene route in every normal view, not
+      // only while the Hospital panel happens to be open. The Hospital tab can
+      // be viewed without the map's own opsState ever becoming 'hospital', so
+      // this must not be gated to that one case.
+      if (selectedHospitalOption) {
+        return hospitalOptionToRealMapRoutes(selectedHospitalOption, 'primary');
+      }
       if (liveTracking.length > 0) return trackingToRealMapRoutes(liveTracking, 'primary');
       return currentPlan ? planToRealMapRoutes(currentPlan, 'primary') : [];
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StatusStrip } from './ops/workspace';
 import { Operations } from './ops/Operations';
 import { ResourceScreen } from './ops/screens-resources';
-import { BenchmarkScreen, DemoScreen } from './ops/screens-support';
+import { DemoScreen } from './ops/screens-support';
 import { Landing } from './pages/Landing';
 import { STATE_META, type OpsState, type TopNav } from './data/mock';
 import { OperationsProvider } from './state/OperationsContext';
@@ -61,7 +61,6 @@ export function App() {
           <StatusStrip nav={view} setNav={(n) => (n === 'landing' ? setView('landing') : setView(n))} />
           {view === 'operations' && <Operations key={opsState} initialState={opsState} />}
           {view === 'resources' && <ResourceScreen />}
-          {view === 'benchmark' && <BenchmarkScreen />}
           {view === 'demo' && <DemoScreen />}
         </div>
       </div>

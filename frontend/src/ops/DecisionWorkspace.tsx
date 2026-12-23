@@ -10,6 +10,7 @@ import {
 import { AiBlock, ApprovalBar, Fact, Prov, SubHead } from './primitives';
 import {
   DEC_TABS,
+  describeIncidentLifecycle,
   type DecisionTab,
   type OpsState,
   type ProvKind,
@@ -21,6 +22,7 @@ import {
   evaluateReplan,
   generateCandidates,
   generateHospitalOptions,
+  patchIncidentFacts,
   selectAlternativePlan,
   selectHospitalDestination,
   sendHospitalPreAlert,
@@ -146,11 +148,8 @@ function OverviewTab({
       <Fragment>
         <SubHead>Zone coverage · before → after</SubHead>
         <div style={{ padding: '12px 0', fontSize: 13.5, color: 'var(--color-text-muted)', lineHeight: 1.6 }}>
-          Coverage detail available in Phase 04 map integration.
+          Coverage detail is not yet available in this view.
         </div>
-        <AiBlock title="Balance recommendation" footer={<Button variant="primary" size="sm" disabled>Send for approval</Button>}>
-          Balancing and reposition recommendations are calculated by backend planning models when coverage drops. Command wiring arrives in Phase 06.
-        </AiBlock>
       </Fragment>
     );
   }
@@ -231,7 +230,7 @@ function OverviewTab({
   // severity is recorded, severity_authority clears and normal display returns.
   const severityPending = isUnconfirmedMobileSeverity(inc);
   const sev = severityPending
-    ? 'Pending confirmation'
+    ? 'Not confirmed'
     : inc?.severity
     ? humanize(inc.severity)
     : '—';
@@ -245,6 +244,7 @@ function OverviewTab({
   const citizenCtx = getMobileCitizenContext(inc);
   const locSummary = getMobileLocationSummary(inc);
   const hasEmergencyGps = !!inc && inc.latitude != null && inc.longitude != null;
+  const mobileLifecycle = inc ? describeIncidentLifecycle(inc.status) : null;
 
   return (
     <Fragment>
@@ -269,14 +269,9 @@ function OverviewTab({
               This citizen request has not dispatched a response. Review the Device GPS and requested service before coordinating a plan.
             </Alert>
           )}
+          {mobileLifecycle && <Fact label="Status" value={mobileLifecycle.label} />}
           <Fact label="Request source" value="SirenGrid Citizen" />
           <Fact label="Requested service" value={mobileSummary.requestedService ? humanize(mobileSummary.requestedService) : undefined} unknown={!mobileSummary.requestedService} />
-          {citizenCtx?.citizenReference && (
-            <Fact label="Citizen reference" value={citizenCtx.citizenReference} />
-          )}
-          {citizenCtx?.identityStatus && (
-            <Fact label="Identity" value={humanize(citizenCtx.identityStatus)} />
-          )}
           {citizenCtx?.phone && <Fact label="Phone" value={citizenCtx.phone} />}
           {citizenCtx?.registeredAddress && (
             <Fact label="Registered address (context only)" value={citizenCtx.registeredAddress} />
@@ -308,8 +303,27 @@ function OverviewTab({
           />
           {!inc?.current_plan_id && inc && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-              <Button variant="primary" size="sm" onClick={() => onAdvance('plan')}>
-                Accept & Coordinate
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busyAction !== null}
+                onClick={() =>
+                  void run('accept-request', {
+                    // Accept must do real backend work, not just switch tabs: it
+                    // asks the existing canonical planner for candidate response
+                    // plans, then reconciles canonical state before advancing the
+                    // operator into the (now-simplified) recommendation view.
+                    command: () => generateCandidates(inc.id),
+                    refetch: async () => {
+                      await refreshGlobal({ includeSelected: false });
+                      await refreshSelectedIncident(inc.id);
+                    },
+                    onSuccess: () => onAdvance('plan'),
+                    successText: 'Response plans generated. Review the recommended response and approve to dispatch.',
+                  })
+                }
+              >
+                {busyAction === 'accept-request' ? 'Working…' : 'Accept Request'}
               </Button>
               <Button
                 variant="critical"
@@ -328,14 +342,18 @@ function OverviewTab({
                       await refreshGlobal({ includeSelected: false });
                       await refreshSelectedIncident(inc.id);
                     },
-                    successText: 'Mobile request marked as a false report. No response was dispatched.',
+                    successText: 'Request dismissed. No response was dispatched.',
                   })
                 }
               >
-                {busyAction === 'cancel-mobile-request' ? 'Working…' : 'Dismiss / Mark False Report'}
+                {busyAction === 'cancel-mobile-request' ? 'Working…' : 'Dismiss Request'}
               </Button>
             </div>
           )}
+          {/* §Task7/8 final-cleanup: once a plan exists the recommendation must be
+              visible here directly — the operator must never land back on Overview
+              (e.g. after reselecting the incident) with no obvious next action. */}
+          {inc?.current_plan_id && <RecommendedResponsePanel onStateChange={onAdvance} />}
           {message && (
             <Alert tone={message.kind === 'success' ? 'info' : 'attention'} title={message.kind === 'success' ? 'Updated' : 'Review needed'}>
               {message.text}
@@ -363,9 +381,6 @@ function OverviewTab({
         b={inc?.casualty_count !== null && inc?.casualty_count !== undefined ? `${inc.casualty_count}` : inc?.casualty_range || 'Not reported'}
         tone={inc?.casualty_count === null && !inc?.casualty_range ? 'var(--color-text-muted)' : undefined}
       />
-      <AiBlock title="Incident interpretation">
-        Structured incident facts are available from the backend. No narrative AI explanation is provided by this read contract.
-      </AiBlock>
       <Button variant="ghost" size="sm" full onClick={() => onSelectTab('evidence')}>View full evidence</Button>
     </Fragment>
   );
@@ -400,7 +415,7 @@ function PlanTab({
   state: OpsState;
   onStateChange: (state: OpsState) => void;
 }) {
-  const { plans, replan, resources, selectedIncident, refreshSelectedIncident, refreshGlobal } =
+  const { plans, replan, selectedIncident, refreshSelectedIncident, refreshGlobal } =
     useOperations();
   const { busyAction, message, run } = useCommandRunner();
   const planList = plans.data ?? [];
@@ -408,8 +423,6 @@ function PlanTab({
   const inc = selectedIncident.data;
 
   const [selId, setSelId] = useState<string | null>(null);
-
-  const rejectNote = 'Reject command unavailable in current backend contract.';
 
   // §25 safety: while the canonical plan read is errored, current versions cannot
   // be trusted — every plan mutation control is disabled until a good refresh.
@@ -597,13 +610,67 @@ function PlanTab({
           onApprove={canApproveReplacement ? doApproveReplacement : undefined}
           disabled={!canApproveReplacement}
           busy={busyAction === 'approve-replacement'}
-          rejectNote={rejectNote}
           statusText={message?.text ?? null}
           statusTone={message?.kind ?? 'neutral'}
         />
       </Fragment>
     );
   }
+
+  return <RecommendedResponsePanel onStateChange={onStateChange} />;
+}
+
+/**
+ * The compact "one recommendation, one approve button" view. Shared by
+ * PlanTab (for a non-replan incident) and OverviewTab (so the operator sees
+ * the recommendation immediately without needing to discover the Plan tab —
+ * §Task2/3/11/12 of the operator-flow simplification, and §7 of the final
+ * UI cleanup pass, which both require this to render without manual tab
+ * navigation and regardless of how the incident was (re)selected).
+ */
+function RecommendedResponsePanel({
+  onStateChange,
+}: {
+  onStateChange: (state: OpsState) => void;
+}) {
+  const { plans, resources, selectedIncident, refreshSelectedIncident, refreshGlobal } =
+    useOperations();
+  const { busyAction, message, run } = useCommandRunner();
+  const planList = plans.data ?? [];
+  const inc = selectedIncident.data;
+
+  const [selId, setSelId] = useState<string | null>(null);
+  const [showAlternatives, setShowAlternatives] = useState(false);
+
+  // §25 safety: while the canonical plan read is errored, current versions cannot
+  // be trusted — every plan mutation control is disabled until a good refresh.
+  const plansErrored = plans.error != null;
+
+  const plansNotice =
+    plans.error != null ? (
+      <RecoveryNotice
+        kind="UNAVAILABLE"
+        title="Response plans unavailable"
+        detail={
+          planList.length > 0
+            ? 'Showing last-known plans. Authority actions are paused until refresh succeeds.'
+            : undefined
+        }
+        compact
+        onRetry={inc ? () => void refreshSelectedIncident(inc.id) : undefined}
+        retryLabel="Retry"
+      />
+    ) : plans.loading && plans.data == null ? (
+      <RecoveryNotice kind="LOADING" title="Loading response plans" compact />
+    ) : null;
+
+  // §13 hardening: committed global resource truth must not depend on the
+  // best-effort WebSocket. Each plan authority action explicitly reconciles
+  // global reads then the selected incident, once each.
+  const reconcileAfterPlanCommand = (incidentId: string) => async () => {
+    await refreshGlobal({ includeSelected: false });
+    await refreshSelectedIncident(incidentId);
+  };
 
   let normalCandidates: ResponsePlanRead[] = [];
   if (inc?.current_plan_id) {
@@ -718,7 +785,6 @@ function PlanTab({
           onApprove={doSelectAlternative}
           disabled={busyAction !== null}
           busy={busyAction === 'select'}
-          rejectNote={rejectNote}
           onRevise={canRevise ? doRevise : undefined}
           reviseDisabled={!canRevise}
           statusText={message?.text ?? null}
@@ -731,13 +797,13 @@ function PlanTab({
         approved={false}
         note={
           canApprove
-            ? 'Approve the current recommended plan with its exact canonical versions.'
+            ? 'Approve to dispatch this response with its exact canonical versions.'
             : 'Approve is available only for the incident’s current recommended plan.'
         }
+        approveLabel="Approve & Dispatch"
         onApprove={canApprove ? doApprove : undefined}
         disabled={!canApprove}
         busy={busyAction === 'approve'}
-        rejectNote={rejectNote}
         onRevise={canRevise ? doRevise : undefined}
         reviseDisabled={!canRevise}
         statusText={message?.text ?? null}
@@ -799,85 +865,115 @@ function PlanTab({
 
   const candidateLabels = ['A', 'B', 'C'];
 
+  // §Task11/12: a new mobile request should land on ONE compact recommendation,
+  // not a five-card comparison. `activePlan` is already the top-ranked candidate
+  // (or the operator's explicit selection); alternatives are still fully backed
+  // by the existing selectAlternativePlan flow, just tucked behind a toggle.
+  const recommended = activePlan;
+  const recommendedUnitsLabel = recommended
+    ? recommended.resource_ids.map((id) => resourceMap.get(id) || 'Assigned unit').join(', ') || 'No units specified'
+    : 'No units specified';
+  const alternativeCount = Math.max(displayCandidates.length - 1, 0);
+
   return (
     <Fragment>
       {plansNotice}
-      <div style={{ borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border-hairline)', overflow: 'hidden' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: `78px repeat(${displayCandidates.length}, 1fr)`, background: 'var(--gray-100)', fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>
-          <div style={{ padding: '9px 10px', textAlign: 'left' }}></div>
-          {displayCandidates.map((_, i) => (
-            <div key={i} style={{ padding: '9px 10px', textAlign: 'center' }}>{candidateLabels[i]}</div>
-          ))}
-        </div>
-        {compareRows.map(([label, getValue]) => (
-          <div key={label} style={{ display: 'grid', gridTemplateColumns: `78px repeat(${displayCandidates.length}, 1fr)`, borderTop: '1px solid var(--color-border-hairline)', alignItems: 'center' }}>
-            <div style={{ padding: '10px', fontSize: 13, color: 'var(--color-text-muted)' }}>{label}</div>
-            {displayCandidates.map((p, i) => {
-              const val = getValue(p);
+      {recommended && (
+        <Card padding={14} style={{ border: '1.5px solid var(--color-accent)', background: 'var(--color-accent-soft)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <SubHead>Recommended response</SubHead>
+            {recommended.status === 'RECOMMENDED' && <Badge tone="info">Recommended</Badge>}
+          </div>
+          <div style={{ fontSize: 16, fontWeight: 600, marginTop: 6 }}>{recommendedUnitsLabel}</div>
+          <div style={{ display: 'flex', gap: 22, marginTop: 10 }}>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>ETA</div>
+              <div style={{ fontSize: 21, fontWeight: 600 }}>{getEtaStr(recommended)}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Coverage after dispatch</div>
+              <div style={{ fontSize: 21, fontWeight: 600 }}>{getCoverageStr(recommended)}</div>
+            </div>
+          </div>
+          <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)', marginTop: 10 }}>
+            {recommended.status === 'RECOMMENDED'
+              ? 'Best balance of response time and area coverage, recommended by the backend planner. It is not dispatched until you approve it.'
+              : 'Selected alternative response for operator comparison; it is not dispatched until approved.'}
+          </div>
+        </Card>
+      )}
+      {alternativeCount > 0 && (
+        <Button variant="ghost" size="sm" onClick={() => setShowAlternatives((v) => !v)}>
+          {showAlternatives ? 'Hide alternatives' : `View alternatives (${alternativeCount})`}
+        </Button>
+      )}
+      {showAlternatives && (
+        <Fragment>
+          <div style={{ borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border-hairline)', overflow: 'hidden' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: `78px repeat(${displayCandidates.length}, 1fr)`, background: 'var(--gray-100)', fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>
+              <div style={{ padding: '9px 10px', textAlign: 'left' }}></div>
+              {displayCandidates.map((_, i) => (
+                <div key={i} style={{ padding: '9px 10px', textAlign: 'center' }}>{candidateLabels[i]}</div>
+              ))}
+            </div>
+            {compareRows.map(([label, getValue]) => (
+              <div key={label} style={{ display: 'grid', gridTemplateColumns: `78px repeat(${displayCandidates.length}, 1fr)`, borderTop: '1px solid var(--color-border-hairline)', alignItems: 'center' }}>
+                <div style={{ padding: '10px', fontSize: 13, color: 'var(--color-text-muted)' }}>{label}</div>
+                {displayCandidates.map((p, i) => {
+                  const val = getValue(p);
+                  const isSelected = p.id === selectedPlanId;
+                  return (
+                    <div
+                      key={i}
+                      style={{
+                        padding: '10px',
+                        textAlign: 'center',
+                        fontSize: 16,
+                        fontWeight: 600,
+                        color: isSelected ? 'var(--color-accent)' : 'var(--color-text-primary)',
+                        background: isSelected ? 'var(--color-accent-soft)' : 'transparent',
+                      }}
+                    >
+                      {val}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {displayCandidates.map((p, idx) => {
               const isSelected = p.id === selectedPlanId;
+              const isRecommended = p.status === 'RECOMMENDED';
+              const unitsLabel = p.resource_ids.map((id) => resourceMap.get(id) || 'Assigned unit').join(', ') || 'No units specified';
               return (
-                <div
-                  key={i}
+                <button
+                  key={p.id}
+                  onClick={() => setSelId(p.id)}
                   style={{
-                    padding: '10px',
-                    textAlign: 'center',
-                    fontSize: 16,
-                    fontWeight: 600,
-                    color: isSelected ? 'var(--color-accent)' : 'var(--color-text-primary)',
-                    background: isSelected ? 'var(--color-accent-soft)' : 'transparent',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    fontFamily: 'var(--font-en)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: 12,
+                    border: isSelected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-border-hairline)',
+                    background: isSelected ? 'var(--color-accent-soft)' : 'var(--color-bg-surface)',
                   }}
                 >
-                  {val}
-                </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 14, fontWeight: 600 }}>
+                      {`Plan ${candidateLabels[idx] ?? idx + 1}`}
+                    </span>
+                    {isRecommended && <Badge tone="info">Recommended</Badge>}
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginTop: 3 }}>
+                    {unitsLabel}
+                  </div>
+                </button>
               );
             })}
           </div>
-        ))}
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {displayCandidates.map((p, idx) => {
-          const isSelected = p.id === selectedPlanId;
-          const isRecommended = p.status === 'RECOMMENDED';
-          const unitsLabel = p.resource_ids.map((id) => resourceMap.get(id) || 'Assigned unit').join(', ') || 'No units specified';
-          return (
-            <button
-              key={p.id}
-              onClick={() => setSelId(p.id)}
-              style={{
-                textAlign: 'left',
-                cursor: 'pointer',
-                fontFamily: 'var(--font-en)',
-                borderRadius: 'var(--radius-md)',
-                padding: 12,
-                border: isSelected ? '1.5px solid var(--color-accent)' : '1px solid var(--color-border-hairline)',
-                background: isSelected ? 'var(--color-accent-soft)' : 'var(--color-bg-surface)',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 14, fontWeight: 600 }}>
-                  {`Plan ${candidateLabels[idx] ?? idx + 1}`}
-                </span>
-                {isRecommended && <Badge tone="info">Recommended</Badge>}
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginTop: 3 }}>
-                {unitsLabel}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-      {activePlan && (
-        <AiBlock title="Why this plan?">
-          {activePlan.status === 'RECOMMENDED'
-            ? 'Recommended by the backend for operator review; it is not dispatched until you approve it.'
-            : 'An alternative response plan for operator comparison; it is not dispatched until selected and approved.'}
-          <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
-            <span>Arrival: {getEtaStr(activePlan)}</span>
-            <span>Coverage after dispatch: {getCoverageStr(activePlan)}</span>
-            <span>Required resource cohorts selected: {activePlan.resource_ids.length > 0 ? 'Yes' : 'Unavailable'}</span>
-            {activePlan.score_breakdown?.remaining_reserve_exhausted === false && <span>Reserve remains available</span>}
-          </div>
-        </AiBlock>
+        </Fragment>
       )}
       {renderApprovalBar()}
     </Fragment>
@@ -894,6 +990,10 @@ function HospitalTab() {
   const destination = opState?.selected_destination ?? null;
   const preAlert = opState?.hospital_pre_alert ?? null;
   const transportRequired = inc?.transport_required === true;
+  // Transport is a human-confirmed incident fact — never inferred from
+  // dispatch/severity/responder state. `null` means genuinely unasked yet.
+  const transportDeclined = inc?.transport_required === false;
+  const transportUnknown = !inc || inc.transport_required == null;
 
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
 
@@ -933,6 +1033,22 @@ function HospitalTab() {
     : null;
   const effectiveOptionId = committedOptionId ?? selectedOptionId;
   const selectedOption = options.find((o) => o.option_id === effectiveOptionId) ?? null;
+
+  const doSetTransportRequired = (value: boolean) => {
+    if (!inc) return;
+    void run('patch-transport', {
+      command: () =>
+        patchIncidentFacts(inc.id, {
+          expected_incident_version: inc.version,
+          operator_reference: OPERATOR_REF,
+          transport_required: value,
+        }),
+      refetch: () => refreshSelectedIncident(inc.id),
+      successText: value
+        ? 'Transport confirmed. Canonical incident state reloaded.'
+        : 'Recorded: no hospital transport required. Canonical incident state reloaded.',
+    });
+  };
 
   const doGenerateOptions = () => {
     if (!inc) return;
@@ -980,14 +1096,54 @@ function HospitalTab() {
     </Alert>
   ) : null;
 
-  if (!transportRequired && !destination) {
+  if (transportUnknown && !destination) {
     return (
       <Fragment>
         {opStateNotice}
-        <SubHead>Hospital workflow</SubHead>
-        <div style={{ padding: 16, color: 'var(--color-text-muted)', fontSize: 13.5, lineHeight: 1.55 }}>
-          Hospital selection is available only after transport is confirmed in the incident facts.
+        <SubHead>Patient transport</SubHead>
+        <div style={{ padding: '4px 0 10px', fontSize: 13.5, color: 'var(--color-text-muted)', lineHeight: 1.55 }}>
+          Does this patient require transport to a hospital?
         </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={busyAction !== null || opStateBlocksCommands}
+            onClick={() => doSetTransportRequired(true)}
+          >
+            {busyAction === 'patch-transport' ? 'Working…' : 'Yes — Find Hospital'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busyAction !== null || opStateBlocksCommands}
+            onClick={() => doSetTransportRequired(false)}
+          >
+            No Transport Required
+          </Button>
+        </div>
+        {commandNotice}
+      </Fragment>
+    );
+  }
+
+  if (transportDeclined && !destination) {
+    return (
+      <Fragment>
+        {opStateNotice}
+        <SubHead>Patient transport</SubHead>
+        <div style={{ padding: '4px 0 10px', fontSize: 13.5, color: 'var(--color-text-muted)', lineHeight: 1.55 }}>
+          No hospital transport required.
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={busyAction !== null || opStateBlocksCommands}
+          onClick={() => doSetTransportRequired(true)}
+        >
+          {busyAction === 'patch-transport' ? 'Working…' : 'Change decision'}
+        </Button>
+        {commandNotice}
       </Fragment>
     );
   }
@@ -995,6 +1151,9 @@ function HospitalTab() {
   if (options.length === 0) {
     return (
       <Fragment>
+        {transportRequired && (
+          <Badge tone="confirmed">✓ Transport required</Badge>
+        )}
         <AiBlock title="Destination rationale">
           Hospital options are ranked by the backend operational model.
         </AiBlock>
@@ -1012,7 +1171,7 @@ function HospitalTab() {
             disabled={busyAction !== null}
             onClick={doGenerateOptions}
           >
-            {busyAction === 'gen-options' ? 'Working…' : 'Generate Hospital Options'}
+            {busyAction === 'gen-options' ? 'Working…' : 'Find Recommended Hospital'}
           </Button>
         )}
         {commandNotice}
@@ -1259,6 +1418,10 @@ export function DecisionWorkspace({
     : '—';
   const headerSevTone = inc ? (inc.severity.toLowerCase() as 'low' | 'moderate' | 'high' | 'critical') : 'low';
   const headerSeverityPending = isUnconfirmedMobileSeverity(inc);
+  // §Task1 final-cleanup: severity-authority (was severity ever confirmed?) must
+  // never stand in for operational lifecycle — a dispatched/active incident must
+  // never show "Pending confirmation" just because its severity is unconfirmed.
+  const headerLifecycle = inc ? describeIncidentLifecycle(inc.status) : null;
 
   if (showEmptyState) {
     return (
@@ -1327,7 +1490,7 @@ export function DecisionWorkspace({
           </div>
           {inc &&
             (headerSeverityPending ? (
-              <Badge tone="neutral">Pending confirmation</Badge>
+              <Badge tone={headerLifecycle!.tone}>{headerLifecycle!.label}</Badge>
             ) : (
               <Badge severity={headerSevTone} />
             ))}
@@ -1369,10 +1532,7 @@ export function DecisionWorkspace({
             <OverviewTab
               state={state}
               onSelectTab={setTab}
-              onAdvance={(nextState) => {
-                setState(nextState);
-                setTab('plan');
-              }}
+              onAdvance={setState}
             />
           )}
           {tab === 'plan' && <PlanTab state={state} onStateChange={setState} />}

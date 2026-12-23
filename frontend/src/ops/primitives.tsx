@@ -120,9 +120,6 @@ export function ApprovalBar({
   disabled,
   busy,
   approveLabel,
-  onReject,
-  rejectDisabled,
-  rejectNote,
   onRevise,
   reviseDisabled,
   statusText,
@@ -134,16 +131,12 @@ export function ApprovalBar({
   disabled?: boolean;
   busy?: boolean;
   approveLabel?: string;
-  onReject?: () => void;
-  rejectDisabled?: boolean;
-  rejectNote?: string;
   onRevise?: () => void;
   reviseDisabled?: boolean;
   statusText?: string | null;
   statusTone?: 'success' | 'conflict' | 'error' | 'neutral';
 }) {
-  // Reject / Revise default to disabled so existing callers are unaffected.
-  const rejectOff = rejectDisabled !== false;
+  // Revise defaults to disabled so existing callers are unaffected.
   const reviseOff = reviseDisabled !== false;
   return (
     <div
@@ -171,12 +164,8 @@ export function ApprovalBar({
               {busy ? 'Working…' : approveLabel ?? 'Approve'}
             </Button>
           </div>
-          <Button variant="critical" size="md" onClick={rejectOff ? undefined : onReject} disabled={rejectOff || busy}>Reject</Button>
           <Button variant="ghost" size="md" onClick={reviseOff ? undefined : onRevise} disabled={reviseOff || busy}>Revise</Button>
         </div>
-      )}
-      {!approved && rejectNote && (
-        <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)' }}>{rejectNote}</div>
       )}
       {statusText && (
         <div style={{ fontSize: 13, fontWeight: 500, color: APPROVAL_STATUS_COLOR[statusTone] ?? APPROVAL_STATUS_COLOR.neutral }}>
