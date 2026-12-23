@@ -223,35 +223,24 @@ def invalidate_selected_hospital_for_replan(
     return True
 
 
-def _resource_origin(db: Session, plan: ResponsePlan) -> tuple[str, dict[str, float]]:
+def _transport_resource_id(plan: ResponsePlan) -> str:
+    """Return the approved unit that reaches the patient first, ambulances preferred."""
     route_records = plan.routes_json if isinstance(plan.routes_json, list) else []
-    resources = {
-        resource.id: resource
-        for resource in db.scalars(
-            select(EmergencyResource).where(
-                EmergencyResource.id.in_(plan.resource_ids_json or [])
-            )
-        ).all()
-    }
-    candidates: list[tuple[float, float, str, dict[str, float]]] = []
+    candidates: list[tuple[float, float, str]] = []
     for record in route_records:
         if not isinstance(record, dict):
             continue
-        origin = record.get("origin")
-        if not isinstance(origin, dict):
+        if not isinstance(record.get("origin"), dict):
             continue
         resource_id = str(record.get("resource_id", ""))
         resource_type = str(record.get("resource_type", ""))
-        resource = resources.get(resource_id)
-        if resource is not None:
-            origin = {"lat": float(resource.latitude), "lon": float(resource.longitude)}
         try:
             eta = float(record.get("eta_seconds", float("inf")))
             distance = float(record.get("distance_m", float("inf")))
         except (TypeError, ValueError):
             continue
         if resource_type == "AMBULANCE":
-            candidates.append((eta, distance, resource_id, origin))
+            candidates.append((eta, distance, resource_id))
     if not candidates:
         for record in route_records:
             if not isinstance(record, dict) or not isinstance(record.get("origin"), dict):
@@ -260,15 +249,13 @@ def _resource_origin(db: Session, plan: ResponsePlan) -> tuple[str, dict[str, fl
                 float(record.get("eta_seconds", float("inf"))),
                 float(record.get("distance_m", float("inf"))),
                 str(record.get("resource_id", "")),
-                record["origin"],
             ))
     if not candidates:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Approved response plan contains no usable transport origin",
+            detail="Approved response plan contains no usable transport resource",
         )
-    _, _, resource_id, origin = min(candidates, key=lambda item: item[:3])
-    return resource_id, {"lat": float(origin["lat"]), "lon": float(origin["lon"])}
+    return min(candidates)[2]
 
 
 def _traffic_snapshot(graph: Any) -> Any:
@@ -459,10 +446,17 @@ def _generate_hospital_options(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Incident '{incident_id}' not found")
     _require_transport(incident)
     plan = _approved_plan(db, incident)
+    if incident.latitude is None or incident.longitude is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Incident location is required to rank hospitals",
+        )
+    # The patient travels from the scene, so every hospital route starts there.
+    origin = Coordinate(lat=incident.latitude, lon=incident.longitude)
     try:
         graph = load_routing_graph()
         snapshot = _traffic_snapshot(graph)
-        resource_id, origin = _resource_origin(db, plan)
+        resource_id = _transport_resource_id(plan)
     except (OSError, ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Hospital routing assets unavailable: {exc}") from exc
 
@@ -481,7 +475,7 @@ def _generate_hospital_options(
         try:
             route_result = compute_traffic_aware_route(
                 graph,
-                origin=Coordinate(lat=origin["lat"], lon=origin["lon"]),
+                origin=origin,
                 destination=Coordinate(lat=hospital.latitude, lon=hospital.longitude),
                 snapshot=snapshot,
             )
