@@ -42,7 +42,7 @@ The prototype covers **Nasr City**, using its real road network from OpenStreetM
 | Part | What it does |
 | :--- | :--- |
 | **Citizen app** | Request help with one confirmation, send the phone's location, then follow the unit on a map with its arrival time. |
-| **Response plans** | Compare up to three plans by arrival time, units and how much of the city stays covered. |
+| **Response plans** | Compare plans by arrival time, units and how much of the city stays covered. |
 | **Human approval** | Nothing is dispatched until an operator approves a plan. |
 | **Hospitals** | Rank hospitals by travel time, load and what they can treat, then send an alert ahead. |
 | **Replanning** | Suggest a new plan when a road, unit or hospital changes. |
