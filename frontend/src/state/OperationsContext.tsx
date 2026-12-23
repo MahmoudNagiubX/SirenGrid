@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { ApiError } from '../api/client';
 import { classifyCommandError } from '../commands/operationsCommands';
+import { ACTIVE_QUEUE_TERMINAL_STATUSES } from '../data/mock';
 import {
   getHealth,
   getIncident,
@@ -273,10 +274,14 @@ export function OperationsProvider({ children }: { children: ReactNode }) {
     if (incRes.status === 'fulfilled') {
       const list = incRes.value;
       const cur = selectedRef.current;
-      if (cur && list.some((i) => i.id === cur)) {
+      const isActive = (i: IncidentRead) => !ACTIVE_QUEUE_TERMINAL_STATUSES.has(i.status);
+      // §Task9: a selection must never stick to an incident that just went
+      // terminal (e.g. the operator dismissed it) — fall through to the next
+      // active incident, or clear the selection so the rail's empty state shows.
+      if (cur && list.some((i) => i.id === cur && isActive(i))) {
         nextId = cur;
       } else {
-        nextId = list[0]?.id ?? null;
+        nextId = list.find(isActive)?.id ?? null;
       }
     }
     setSelectedIncidentId(nextId);

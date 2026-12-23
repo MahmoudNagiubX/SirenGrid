@@ -259,7 +259,6 @@ export function ResourceScreen() {
               Unit telemetry is supplied by the canonical operational backend.
             </Alert>
             <div style={{ display: 'flex', gap: 8 }}>
-              <Button variant="secondary" size="sm" disabled>Reposition</Button>
               <Button
                 variant="critical"
                 size="sm"
@@ -407,9 +406,6 @@ export function TimelineScreen() {
               <PanelHeader icon="git-compare" title="Conflicting evidence" />
               <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
                 Incident status indicates operator review is required before state progression.
-              </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                <Button variant="secondary" size="sm" disabled>Review conflict</Button>
               </div>
             </GlassPanel>
           )}

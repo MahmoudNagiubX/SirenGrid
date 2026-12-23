@@ -3,6 +3,8 @@ import { Badge, GlassPanel, IconTile, Input } from '../components';
 import { Ico } from '../lib/icon';
 import { Prov } from './primitives';
 import {
+  ACTIVE_QUEUE_TERMINAL_STATUSES,
+  describeIncidentLifecycle,
   STATES,
   TOP_NAV,
   type OpsState,
@@ -21,9 +23,8 @@ import type { TimelineEventRead } from '../api/types';
 
 export function StatusStrip({ nav, setNav }: { nav: TopNav; setNav: (n: TopNav) => void }) {
   const { incidents, resources } = useOperations();
-  const terminalStatuses = new Set(['CLOSED', 'CANCELLED_FALSE_REPORT', 'DUPLICATE_MERGED']);
   const openCount = incidents.data
-    ? incidents.data.filter((i) => !terminalStatuses.has(i.status)).length
+    ? incidents.data.filter((i) => !ACTIVE_QUEUE_TERMINAL_STATUSES.has(i.status)).length
     : null;
   const resList = resources.data ?? [];
   const availUnits = resList.filter((r) => r.status === 'AVAILABLE').length;
@@ -228,7 +229,12 @@ export function IncidentRail({
   const [search, setSearch] = useState('');
   const { incidents, resources, refreshGlobal } = useOperations();
 
-  const incidentList = incidents.data ?? [];
+  // §Task9: the rail is an ACTIVE OPERATIONS QUEUE, not a full incident log —
+  // terminal incidents (dismissed / closed / merged) stay in canonical backend
+  // history but are hidden here so a dismissed request does not clutter the queue.
+  const incidentList = (incidents.data ?? []).filter(
+    (inc) => !ACTIVE_QUEUE_TERMINAL_STATUSES.has(inc.status),
+  );
   const filtered = incidentList.filter((inc) => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
@@ -323,13 +329,11 @@ export function IncidentRail({
           const sevTone = inc.severity.toLowerCase() as 'low' | 'moderate' | 'high' | 'critical';
           const severityPending = isUnconfirmedMobileSeverity(inc);
           const mobileSummary = getMobileSourceSummary(inc);
-          const workflowLabel = inc.pending_replan_plan_id
-            ? 'Replan required'
-            : inc.current_plan_id
-            ? 'Response active'
-            : mobileSummary
-            ? 'Pending operator review'
-            : humanizeStatus(inc.status);
+          // §Task2 final-cleanup: exactly ONE lifecycle label, derived from the
+          // canonical incident.status — never a heuristic (current_plan_id /
+          // mobileSummary) that could contradict the severity badge next to it.
+          const lifecycle = describeIncidentLifecycle(inc.status);
+          const workflowLabel = inc.pending_replan_plan_id ? 'Replan required' : lifecycle.label;
           const arLabel = INCIDENT_TYPE_AR[inc.incident_type.toLowerCase()] ?? '';
           return (
             <button
@@ -358,7 +362,7 @@ export function IncidentRail({
                   {humanizeType(inc.incident_type)}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-                  {severityPending ? <Badge tone="neutral">Pending review</Badge> : <Badge severity={sevTone} />}
+                  {severityPending ? <Badge tone="neutral">Unconfirmed</Badge> : <Badge severity={sevTone} />}
                   <span style={{ fontSize: 13, color: 'var(--color-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {inc.location_text ||
                       (inc.latitude != null && inc.longitude != null

@@ -20,6 +20,8 @@ import type {
   HospitalPreAlertRequest,
   IncidentCancelRequest,
   IncidentCloseRequest,
+  IncidentFactsPatchRequest,
+  IncidentFactsPatchResponse,
   IncidentRead,
   IncidentTransitionRequest,
   ReplanEvaluateRequest,
@@ -118,6 +120,14 @@ export async function cancelIncident(
 ): Promise<IncidentRead> {
   const res = await request<unknown>(`/incidents/${id(incidentId)}/cancel`, body(payload));
   return requireObject<IncidentRead>(res, 'incident');
+}
+
+export async function patchIncidentFacts(
+  incidentId: string,
+  payload: IncidentFactsPatchRequest,
+): Promise<IncidentFactsPatchResponse> {
+  const res = await request<unknown>(`/incidents/${id(incidentId)}/facts`, patchBody(payload));
+  return requireObject<IncidentFactsPatchResponse>(res, 'incident facts patch result');
 }
 
 // ---------------------------------------------------------------------------

@@ -99,6 +99,23 @@ export interface IncidentCancelRequest {
   reason?: string | null;
 }
 
+/**
+ * Matches backend `IncidentFactsPatchRequest` (extra="forbid"). Only the
+ * fields an operator actually intends to change should be included — an
+ * omitted field is never sent as null and is left untouched by the backend.
+ */
+export interface IncidentFactsPatchRequest {
+  expected_incident_version: number;
+  operator_reference: string;
+  transport_required?: boolean;
+}
+
+export interface IncidentFactsPatchResponse {
+  incident: IncidentRead;
+  changed_fields: string[];
+  downstream_inputs_dirty: boolean;
+}
+
 // ---------------------------------------------------------------------------
 // Resource State Command
 // ---------------------------------------------------------------------------
