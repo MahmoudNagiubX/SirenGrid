@@ -1,104 +1,177 @@
-# SirenGrid 🚨
+<a id="top"></a>
 
-**AI-powered emergency response coordination for Cairo — built for IMPACT ECU 2026.**
+<p align="center">
+  <img src="docs/assets/readme/banner.webp" alt="SirenGrid: from one tap to an ambulance on its way, with a person approving every plan" width="100%" />
+</p>
 
-SirenGrid is a **two-sided digital emergency-response platform** for Egypt:
+<p align="center">
+  <a href="https://github.com/MahmoudNagiubX/SirenGrid/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MahmoudNagiubX/SirenGrid/ci.yml?branch=main&style=flat-square&label=tests&logo=githubactions&logoColor=white" alt="Test status" /></a>
+  <a href="https://github.com/MahmoudNagiubX/SirenGrid/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/release-v1.0.0-395886?style=flat-square" alt="release: v1.0.0" /></a>
+  <img src="https://img.shields.io/badge/platforms-web%20%2B%20Android-395886?style=flat-square" alt="platforms: web + Android" />
+  <img src="https://img.shields.io/badge/hackathon-IMPACT%20ECU%202026-395886?style=flat-square" alt="hackathon: IMPACT ECU 2026" />
+</p>
 
-1. **Citizen Mobile App** — a citizen-facing **Flutter** app for one-tap **Ambulance / Fire / Police / General Emergency** requests. A pre-registered citizen confirms once; the app sends the requested service plus **fresh Device GPS**, which is the emergency operational location. The registered address is **account context only**, never a dispatch location. The app shows tracking / status / ETA when the backend has valid data and receives **FCM** notifications (including citizen-facing Clear-the-Way where applicable).
-2. **Institutional Command Center** — the government / authorized-facility web application (this repo's `frontend/`), **preserved and upgraded**. It turns an incident report — from the Citizen App, an operator, or an emergency-call channel — into a coordinated response across responders, roads, emergency coverage, and receiving hospitals.
+<p align="center">
+  <a href="#features"><b>Features</b></a> &nbsp;•&nbsp; <a href="#screenshots"><b>Screenshots</b></a> &nbsp;•&nbsp; <a href="#architecture"><b>Architecture</b></a> &nbsp;•&nbsp; <a href="#what-is-real-and-what-is-simulated"><b>Real or simulated</b></a> &nbsp;•&nbsp; <a href="#getting-started"><b>Getting started</b></a> &nbsp;•&nbsp; <a href="#team"><b>Team</b></a>
+</p>
 
-The **FastAPI backend is the single operational source of truth** for both surfaces; critical response changes remain **human-approved**. Citizen identity is synthetic/demo for the hackathon (no real National-ID/KYC and no real emergency-service integration). See `docs/MASTER_PLAN.md` §4.7 and PD-081 / PD-082 / PD-083 in `docs/DECISIONS.md`.
+<p align="center">
+  <img src="docs/assets/readme/web-response.webp" alt="The Command Center during a response: active incidents, the route on a map of Nasr City, and the progress of an ambulance and a fire unit" width="100%" />
+</p>
 
-## Business Positioning
+## Overview
 
-SirenGrid is a **B2G platform with a citizen-facing access layer**: citizens are free end users / beneficiaries; government, city authorities, and authorized emergency institutions are the payer / customer. Value model: deployment / integration + annual platform licensing / support + optional modules / integrations. No official Egyptian government partnership is claimed.
+SirenGrid is an emergency response prototype for Cairo with two sides. Citizens ask for an ambulance, fire, police or general help from a **mobile app**. Operators see each request in a web **Command Center**, compare the response plans SirenGrid suggests, and approve one.
 
-## Core Flow
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/animated/response-dark.svg" />
+    <img src="docs/animated/response-light.svg" alt="A citizen asks for an ambulance on a phone, an operator approves plan A, and the ambulance drives along the route to them." width="100%" />
+  </picture>
+</p>
 
-**Report → Understand → Activate → Coordinate → Approve → Route → Preserve Coverage → Prepare Hospital → Replan**
+One backend keeps both sides in step, so the citizen and the operator follow the same response. The software suggests and explains. **A person approves every critical step.**
 
-A single credible urgent report can activate the response workflow immediately. The system does **not** wait for multiple independent reports before beginning response planning.
+The prototype covers **Nasr City**, using its real road network from OpenStreetMap.
 
-## What SirenGrid Coordinates
+> [!IMPORTANT]
+> SirenGrid is a hackathon prototype. It is not connected to any real emergency service, so never use it in a real emergency.
 
-- Egyptian Arabic voice/text emergency intake with optional image and location
-- Immediate incident activation and continuous evidence updates
-- Ambulance and fire/rescue resource coordination
-- Traffic-aware dynamic routing
-- Emergency corridor / traffic-priority simulation
-- Location-relevant clear-the-way driver alert simulation
-- City emergency coverage and resource-resilience analysis
-- Response-plan simulation and comparison
-- Human approval for critical operational actions
-- Hospital selection using ETA + modeled capacity/capability
-- Hospital pre-alert before arrival
-- Dynamic replanning when roads, resources, hospitals, or incident conditions change
-- Confidence, evidence provenance, explainability, and data freshness
-- Minimal multi-incident resource contention awareness
+## Features
 
-### Bonus after the core is stable
+| Part | What it does |
+| :--- | :--- |
+| **Citizen app** | Request help with one confirmation, send the phone's location, then follow the unit on a map with its arrival time. |
+| **Response plans** | Compare up to three plans by arrival time, units and how much of the city stays covered. |
+| **Human approval** | Nothing is dispatched until an operator approves a plan. |
+| **Hospitals** | Rank hospitals by travel time, load and what they can treat, then send an alert ahead. |
+| **Replanning** | Suggest a new plan when a road, unit or hospital changes. |
+| **Reports** | Read Egyptian Arabic voice, text and photo reports, and show the evidence behind each fact. |
 
-- Social Media Intelligence for unverified public emergency signals and evidence fusion
+## Screenshots
 
-## Scope
+### Command Center
 
-- **MVP:** Nasr City, Cairo
-- **Initial working/demo zone:** Rabaa → Tayaran → Abbas El Akkad → Makram Ebeid → El Nasr Road
-- **Long-term vision:** Greater Cairo
-- **Users:** citizens (Mobile App — end users / beneficiaries) and the Emergency Control Room Operator / Dispatcher + authorized institutional staff (Command Center — customer/payer side)
-- **Final demo scenario:** not locked yet
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/readme/web-plan.webp" alt="Three response plans compared by arrival time, coverage and units, waiting for approval" width="100%" /><br />
+      <sub><b>Compare plans, then approve</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/readme/web-citizen-request.webp" alt="An ambulance request from the mobile app, with the ambulance driving to it" width="100%" /><br />
+      <sub><b>A request from the mobile app</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/readme/web-resources.webp" alt="Table of ambulances and fire units with their status, beside a list of hospitals" width="100%" /><br />
+      <sub><b>Units and hospitals</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/readme/web-landing.webp" alt="Landing page of the Command Center" width="100%" /><br />
+      <sub><b>Landing page</b></sub>
+    </td>
+  </tr>
+</table>
 
-## Product Boundary
+### Mobile app
 
-SirenGrid is a **decision-support and coordination system**, not an autonomous emergency commander.
+<table>
+  <tr>
+    <td align="center" width="20%">
+      <img src="docs/assets/readme/mobile-login.webp" alt="Login screen with phone number and PIN" width="100%" /><br />
+      <sub><b>Log in</b></sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/assets/readme/mobile-home.webp" alt="Home screen with ambulance, fire, police and general buttons" width="100%" /><br />
+      <sub><b>Choose a service</b></sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/assets/readme/mobile-confirm.webp" alt="A sheet asking to confirm the ambulance request" width="100%" /><br />
+      <sub><b>Confirm once</b></sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/assets/readme/mobile-review.webp" alt="The request was received and is under review" width="100%" /><br />
+      <sub><b>Under review</b></sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/assets/readme/mobile-tracking.webp" alt="Map with the ambulance on its way, four minutes away" width="100%" /><br />
+      <sub><b>Track the ambulance</b></sub>
+    </td>
+  </tr>
+</table>
 
-The AI can understand, correlate, simulate, compare, recommend, and explain. Critical operational actions remain under **human approval**.
+These come from both apps running on one computer with made-up people and incidents. The map is drawn from the project's own OpenStreetMap road data, so it looks simpler than the normal map background. © OpenStreetMap contributors.
 
-Government dispatch systems, physical traffic-light control, live hospital-capacity systems, and citywide public alerts are treated as **simulated integrations** unless a real authorized connection is available.
+## Architecture
 
-The Citizen Mobile App request flow is a **real prototype flow** against this backend, but citizen identity is **synthetic/demo** (no real National-ID/KYC), Police/General requests are **operator handoff/review** (no invented police optimizer), and Device GPS and registered address remain **separate** concepts. **Firebase/FCM is citizen notification transport only** — not operational truth and not an authentication replacement.
-
-## Architecture & Operational Hardening
-
-- **Single-Worker FastAPI Backend:** Local in-memory graph state and WebSocket coordination are owned by a single-process runtime.
-- **SQLite Concurrency Safeguards:** Explicit 5000ms busy timeout and `BEGIN IMMEDIATE` write serialization prevent lock contention under concurrent operations.
-- **Referential Integrity:** Domain relationships and state transitions are strictly enforced via application validations and lifecycle guards.
-- **Non-Blocking Operations Stream:** WebSocket broadcasts are fire-and-forget; stalled client sockets never block API transactions, and REST serves as the canonical state recovery path.
-- **Strict Security Fences:** Explicit credentialed CORS allowlists (wildcards rejected) and media file signature validation.
-
-## Evaluation Architecture
-
-The system features a decoupled, two-layer evaluation suite:
-- **Layer A (Comparative Benchmark):** 36 deterministic scenarios comparing greedy baseline dispatch against SirenGrid's joint coverage-aware optimization. Evaluated across multi-dimensional metrics (ETA, coverage preservation, reserve resilience, hospital outcomes, replan response, failure handling).
-- **Layer B (Production Acceptance):** 10 end-to-end integration scenarios verifying REST API lifecycle transitions, optimistic concurrency versioning, and database persistence.
-
-## Gated Simulation Controls
-
-For demonstration and testing, minimal gated controls exist under `/api/v1/simulation` (`/reset`, `/load/{scenario_id}`, `/events`, `/status`).
-- Disabled by default via `SIMULATION_CONTROLS_ENABLED=false` (returns `403 SIMULATION_DISABLED` when disabled).
-- Local demo use only; contains no background scheduler, worker loop, or external side effects.
-- All simulation outputs are explicitly labeled `SYNTHETIC` or `SIMULATED`.
-
-## Repository Structure
-
-```text
-SirenGrid/
-├── frontend/               # Institutional Command Center (web); the Citizen Mobile App is a separate Flutter surface
-├── backend/                # APIs (institutional + mobile), AI/decision logic, routing and optimization
-├── data/                   # Public, simulated and synthetic project data
-├── docs/
-│   ├── MASTER_PLAN.md      # Product source of truth (v1.3 — two-sided platform)
-│   └── DECISIONS.md        # Approved project/architecture decisions (through PD-083)
-├── .github/
-│   └── PULL_REQUEST_TEMPLATE.md
-├── CONTRIBUTING.md
-├── .gitignore
-└── README.md
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#e6ecf5','primaryTextColor':'#1b1f24','primaryBorderColor':'#395886','lineColor':'#395886','edgeLabelBackground':'#ffffff'}}}%%
+flowchart LR
+    M[Citizen App<br/>Flutter] -->|REST| A[FastAPI backend]
+    W[Command Center<br/>React + MapLibre] <-->|REST + WebSocket| A
+    A --> P[Plans, routes<br/>and coverage]
+    A --> D[(SQLite)]
+    A -.->|optional| X[Groq, Gemini<br/>and TomTom]
+    A -.->|optional| F[Firebase notifications]
 ```
 
-The detailed product contract lives in [`docs/MASTER_PLAN.md`](docs/MASTER_PLAN.md). Contributors must not silently change product scope or behavior.
+The backend holds the one true state of every incident. It works without any outside service. The AI and live traffic features need your own keys.
 
-## Getting Started
+<details>
+<summary><b>How the backend stays reliable</b></summary>
+<br />
+
+- **One worker:** the road graph and live connections live in a single process.
+- **Safe writes:** SQLite uses a 5-second busy timeout and `BEGIN IMMEDIATE`, so writes queue up instead of failing.
+- **Version checks:** an approval is refused if the incident changed after the operator loaded it.
+- **Live updates that never block:** a slow browser cannot hold up a request, and REST always returns the current state.
+- **Strict input checks:** only listed origins may call the API from a browser, and uploaded media is checked by its file signature.
+
+</details>
+
+## What is real and what is simulated
+
+| Real in this prototype | Simulated or made up |
+| :--- | :--- |
+| Nasr City roads, hospitals and population data | Ambulances, fire units and their movement |
+| Route search, plan comparison and coverage | Hospital load, capability and alerts |
+| Requests from the mobile app to the Command Center | Citizen identity: no real national ID check |
+| Live traffic, when you add a TomTom key | Traffic light control and alerts to drivers |
+
+Police and general requests go to an operator for review. No plan is made for them.
+
+## Evaluation
+
+The repository includes [36 simulated scenarios](data/evaluation/phase08) that compare SirenGrid with simply sending the nearest free units. 31 of them had enough units for a plan.
+
+| Average over those 31 | Nearest units | SirenGrid |
+| :--- | ---: | ---: |
+| Arrival time | **166.4 s** | 169.9 s |
+| City still covered after dispatch | 91.6% | **91.9%** |
+| Extra delay when things change | 13.0 s | **3.7 s** |
+
+SirenGrid arrives a few seconds later on average, keeps slightly more of the city covered and loses less time when a plan has to change. These are simulations, not real response times.
+
+## Built with
+
+<p align="center">
+  <img src="https://img.shields.io/badge/React-395886?style=for-the-badge&logo=react&logoColor=white" alt="React" />
+  <img src="https://img.shields.io/badge/TypeScript-395886?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/MapLibre-395886?style=for-the-badge&logo=maplibre&logoColor=white" alt="MapLibre" />
+  <img src="https://img.shields.io/badge/Flutter-395886?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter" />
+  <img src="https://img.shields.io/badge/Python-395886?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/badge/FastAPI-395886?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/SQLite-395886?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
+  <img src="https://img.shields.io/badge/OpenStreetMap-395886?style=for-the-badge&logo=openstreetmap&logoColor=white" alt="OpenStreetMap" />
+  <img src="https://img.shields.io/badge/Firebase-395886?style=for-the-badge&logo=firebase&logoColor=white" alt="Firebase" />
+  <img src="https://img.shields.io/badge/Groq-395886?style=for-the-badge" alt="Groq" />
+  <img src="https://img.shields.io/badge/Gemini-395886?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Gemini" />
+  <img src="https://img.shields.io/badge/TomTom-395886?style=for-the-badge&logo=tomtom&logoColor=white" alt="TomTom" />
+</p>
+
+## Getting started
 
 You need Python 3.12, Node.js 20 or newer, and Flutter 3.47 for the mobile app. Run each part in its own terminal, starting from the repository root.
 
@@ -130,9 +203,17 @@ flutter pub get
 flutter run
 ```
 
-On a real phone, add `--dart-define=API_URL=http://<your-computer-ip>:8000`.
+The Android build is set up for 64-bit ARM devices. On a real phone, add `--dart-define=API_URL=http://<your-computer-ip>:8000`. New accounts are created in the app with made-up details.
 
-### Tests
+<details>
+<summary><b>Load demo events</b></summary>
+<br />
+
+Demo controls sit under `/api/v1/simulation` (`/reset`, `/load/{scenario_id}`, `/events` and `/status`). They are off by default. Set `SIMULATION_CONTROLS_ENABLED=true` in `backend/.env` to use them on your own computer.
+
+</details>
+
+## Testing
 
 ```bash
 python -m pytest backend/tests                     # from the repository root
@@ -142,15 +223,50 @@ cd mobile && flutter analyze && flutter test
 
 `test_db.py` fails if `backend/sirengrid.db` exists. Running the backend creates that file, so move it away before you run the tests.
 
-## Development Rules
+The [GitHub Actions checks](https://github.com/MahmoudNagiubX/SirenGrid/actions/workflows/ci.yml) run all three parts on every pull request.
 
-- Keep the implementation focused on the approved Master Plan.
-- Do not add features just because they are technically interesting.
-- Search relevant public repositories before rebuilding solved subsystems from scratch.
-- Reuse useful code/reference implementations when they are understood and clearly fit SirenGrid.
-- Never present simulated data or integrations as live/official.
-- Work in focused branches and keep unrelated changes out of the same task.
+## Repository structure
 
-## Hackathon
+<details>
+<summary><b>Show the folders</b></summary>
 
-Built by **Code Titans** for **IMPACT ECU 2026** at the Egyptian Chinese University.
+```text
+SirenGrid/
+├── backend/              # FastAPI, planning, routing, AI and tests
+├── frontend/             # Command Center (React)
+├── mobile/               # Citizen App (Flutter)
+├── data/                 # Nasr City map data, scenarios and results
+├── docs/                 # Master plan, decisions and phase reviews
+├── .github/workflows/    # Automatic checks
+├── CONTRIBUTING.md
+└── README.md
+```
+
+</details>
+
+**Project documents:** [Master plan](docs/MASTER_PLAN.md) · [Decisions](docs/DECISIONS.md) · [Architecture plan](docs/TECHNICAL_ARCHITECTURE_PLAN.md) · [API contract](docs/FRONTEND_BACKEND_API_CONTRACT.md) · [Contributing](CONTRIBUTING.md)
+
+## Who it is for
+
+Citizens use the app for free. The Command Center is meant for government and authorised emergency institutions, who would pay for setup, a yearly licence and support. SirenGrid has no government partnership today.
+
+## Team
+
+Built by **Code Titans** for **IMPACT ECU 2026**, a hackathon at the Egyptian Chinese University. See the [contributors](https://github.com/MahmoudNagiubX/SirenGrid/graphs/contributors).
+
+The ID card reader uses models from [IFIND](https://github.com/aliyasser789/IFIND). Details are in the [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Limitations
+
+- It is ready for a demo on your own computer, not for public or real use.
+- Hospital travel time is measured from where the ambulance starts, not from the patient, so it can be too low.
+- The Traffic, Corridor and Closures buttons on the map are not connected yet.
+- It covers Nasr City only.
+
+---
+
+<p align="center">
+  <b>SirenGrid</b>, built by Code Titans for IMPACT ECU 2026
+  <br />
+  <a href="https://github.com/MahmoudNagiubX">GitHub</a> &nbsp;•&nbsp; <a href="https://www.linkedin.com/in/mahmoudnagiubb/">LinkedIn</a> &nbsp;•&nbsp; <a href="#top">Back to top</a>
+</p>

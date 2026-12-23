@@ -43,8 +43,10 @@ const NON_ACTIONABLE_INCIDENT_STATUSES = new Set([
 
 function formatSeconds(secs: number | null | undefined): string {
   if (secs === null || secs === undefined || isNaN(secs)) return '—';
-  const m = Math.floor(secs / 60);
-  const s = Math.round(secs % 60);
+  // Round first, so 179.9 seconds reads 3:00 and not 2:60.
+  const total = Math.round(secs);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
