@@ -98,6 +98,50 @@ SirenGrid/
 
 The detailed product contract lives in [`docs/MASTER_PLAN.md`](docs/MASTER_PLAN.md). Contributors must not silently change product scope or behavior.
 
+## Getting Started
+
+You need Python 3.12, Node.js 20 or newer, and Flutter 3.47 for the mobile app. Run each part in its own terminal, starting from the repository root.
+
+**Backend**, at `http://localhost:8000` (API pages at `/docs`):
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r backend/requirements.txt
+cp backend/.env.example backend/.env
+python -m uvicorn app.main:app --app-dir backend --port 8000
+```
+
+The backend starts without API keys. Add your own `GROQ_API_KEY`, `GEMINI_API_KEY` and `TOMTOM_API_KEY` to `backend/.env` for the AI and live traffic features.
+
+**Command Center**, at `http://localhost:5173`:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+**Citizen App**, on an Android emulator:
+
+```bash
+cd mobile
+flutter pub get
+flutter run
+```
+
+On a real phone, add `--dart-define=API_URL=http://<your-computer-ip>:8000`.
+
+### Tests
+
+```bash
+python -m pytest backend/tests                     # from the repository root
+cd frontend && npm run lint && npm run build
+cd mobile && flutter analyze && flutter test
+```
+
+`test_db.py` fails if `backend/sirengrid.db` exists. Running the backend creates that file, so move it away before you run the tests.
+
 ## Development Rules
 
 - Keep the implementation focused on the approved Master Plan.
