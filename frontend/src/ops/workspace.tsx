@@ -373,7 +373,7 @@ export function IncidentRail({
                     </Badge>
                   </div>
                 )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '2px 8px', marginTop: 4 }}>
                   <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
                     {workflowLabel} · {formatIncidentTime(inc.created_at)}
                   </span>
